@@ -51,6 +51,24 @@ final class Reader {
     private(set) var fallbackNote: String?
     private(set) var engine = SpeechEngine.apple
     private(set) var blendAvailable = true
+    // Key-path bindings avoid a Swift 6.3 compiler crash when adapting a
+    // main-actor setter to SwiftUI's generic Binding initializer.
+    var selectedEngine: SpeechEngine {
+        get { engine }
+        set { chooseEngine(newValue) }
+    }
+    var kokoroEnabled: Bool {
+        get { preferences.kokoroEnabled }
+        set { enableKokoro(newValue) }
+    }
+    var mixerBlend: VoiceBlend {
+        get { preferences.lastMix }
+        set { useBlend(newValue) }
+    }
+    var mixerBalance: Double {
+        get { Double(100 - mixerBlend.percent) }
+        set { mixerBlend.percent = 100 - Int(newValue.rounded()) }
+    }
     var kokoroVoice: KokoroVoice {
         get { preferences.voice }
         set {

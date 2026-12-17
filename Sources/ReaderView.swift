@@ -242,7 +242,7 @@ struct ReaderView: View {
             }
             HStack(spacing: 10) {
                 Text("Engine").fontWeight(.medium).frame(width: 46, alignment: .leading)
-                Picker("Speech engine", selection: Binding(get: { reader.engine }, set: reader.chooseEngine)) {
+                Picker("Speech engine", selection: $reader.selectedEngine) {
                     Text("Apple Speech").tag(SpeechEngine.apple)
                     if reader.kokoroAvailable { Text("Kokoro v1.0").tag(SpeechEngine.kokoro) }
                 }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading).disabled(reader.settingsLocked)

@@ -45,7 +45,14 @@ enum SettingsChecks {
         try await LatencyCheck.wait { !first.checkingEngines }
         precondition(first.kokoroAvailable && first.engine == .apple)
         let blend = VoiceBlend(first:.emma,second:.heart,percent:35)
-        first.useBlend(blend)
+        let controls = Bindable(first)
+        controls.selectedEngine.wrappedValue = .kokoro
+        precondition(first.engine == .kokoro)
+        controls.mixerBlend.first.wrappedValue = .emma
+        controls.mixerBlend.second.wrappedValue = .heart
+        controls.mixerBalance.wrappedValue = 65
+        precondition(first.kokoroVoice == .mix(blend) && first.mixerBalance == 65)
+        LatencyCheck.log("PASS engine, speaker and balance bindings select the expected blend")
         first.rate = 1.25
         first.speakOnFirstScan = false
         first.prewarmEnabled = false
@@ -75,8 +82,11 @@ enum SettingsChecks {
         next.preview()
         try await LatencyCheck.wait { next.kokoroPlaying || next.engine != .kokoro }
         precondition(next.kokoroPlaying && next.renderedDuration > 0.3)
-        next.useBlend(VoiceBlend())
+        next.mixerBalance = 50
+        next.selectedEngine = .apple
+        next.kokoroEnabled = false
         precondition(next.kokoroVoice == .mix(blend) && next.settingsLocked)
+        precondition(next.engine == .kokoro && next.kokoroEnabled)
         next.stopPlayback()
         precondition(!next.previewing && !next.kokoroPlaying)
         let line = "A green balloon is rising."

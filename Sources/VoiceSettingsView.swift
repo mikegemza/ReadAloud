@@ -45,6 +45,7 @@ struct VoiceSettingsView: View {
     @ViewState private var editing: BlendPreset?
     @ViewState private var naming = false
     @ViewState private var deleting: BlendPreset?
+    @ViewState private var confirmDeletion = false
     @ViewState private var confirmRemoval = false
     @ViewState private var reset = false
     @Environment(\.colorScheme) private var scheme
@@ -108,8 +109,7 @@ struct VoiceSettingsView: View {
         .background(Color(nsColor:.windowBackgroundColor))
         .tint(accent)
         .sheet(isPresented:$naming) { nameSheet }
-        .alert("Delete this preset?", isPresented:Binding(get:{ deleting != nil },
-                    set:{ if !$0 { deleting = nil } }), presenting:deleting) { item in
+        .alert("Delete this preset?", isPresented:$confirmDeletion, presenting:deleting) { item in
             Button("Delete",role:.destructive) { reader.deletePreset(item.id) }
             Button("Cancel",role:.cancel) {}
         } message: { item in
@@ -150,7 +150,7 @@ struct VoiceSettingsView: View {
             HStack {
                 Text("Engine")
                 Spacer()
-                Picker("Engine", selection:Binding(get:{ reader.engine },set:reader.chooseEngine)) {
+                Picker("Engine", selection:$reader.selectedEngine) {
                     Text("Apple Speech").tag(SpeechEngine.apple).disabled(reader.voices.isEmpty)
                     Text("Kokoro v1.0").tag(SpeechEngine.kokoro).disabled(!reader.kokoroAvailable)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:280)
@@ -206,7 +206,6 @@ struct VoiceSettingsView: View {
     }
 
     private func speaker(_ first: Bool) -> some View {
-        let choice = first ? mix.first : mix.second
         return VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(first ? "Voice A" : "Voice B").foregroundStyle(.secondary)
@@ -214,11 +213,8 @@ struct VoiceSettingsView: View {
                 Text("\(first ? mix.percent : 100 - mix.percent)%").monospacedDigit().fontWeight(.semibold)
                     .foregroundStyle(first ? accent : other)
             }
-            Picker(first ? "Voice A" : "Voice B",selection:Binding(get:{ choice },set:{ selected in
-                var next = mix
-                if first { next.first = selected } else { next.second = selected }
-                reader.useBlend(next)
-            })) {
+            Picker(first ? "Voice A" : "Voice B",
+                   selection:first ? $reader.mixerBlend.first : $reader.mixerBlend.second) {
                 ForEach(Speaker.allCases) { s in
                     Text(s.label).tag(s).disabled(s == (first ? mix.second : mix.first))
                 }
@@ -245,11 +241,7 @@ struct VoiceSettingsView: View {
                     speaker(false)
                 }
                 HStack(spacing:12) {
-                    Slider(value:Binding(get:{ Double(100-mix.percent) },set:{ value in
-                        var next = mix
-                        next.percent = 100 - Int(value.rounded())
-                        reader.useBlend(next)
-                    }),in:0...100)
+                    Slider(value:$reader.mixerBalance,in:0...100)
                     .accessibilityLabel("Voice B percentage")
                     .accessibilityValue("\(100-mix.percent)% \(mix.second.name)")
                     Button("50 / 50") { var next = mix; next.percent = 50; reader.useBlend(next) }
@@ -297,7 +289,7 @@ struct VoiceSettingsView: View {
                     Button("Replace with current blend") { reader.savePreset(saved.name,replacing:saved.id) }
                         .disabled(!activeMix || mix == saved.blend)
                     Divider()
-                    Button("Delete…",role:.destructive) { deleting = saved }
+                    Button("Delete…",role:.destructive) { deleting = saved; confirmDeletion = true }
                 } label: { Image(systemName:"ellipsis.circle") }
                 .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Edit \(title)")
             }
@@ -348,8 +340,7 @@ struct VoiceSettingsView: View {
                 Spacer()
                 if reader.checkingEngines { ProgressView().controlSize(.small) }
                 else if reader.model.ready {
-                    Toggle("Enabled",isOn:Binding(get:{ reader.preferences.kokoroEnabled },
-                                                 set:reader.enableKokoro)).toggleStyle(.switch)
+                    Toggle("Enabled",isOn:$reader.kokoroEnabled).toggleStyle(.switch)
                 }
             }
             if reader.checkingEngines {
