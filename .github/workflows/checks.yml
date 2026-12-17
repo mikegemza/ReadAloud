@@ -1,0 +1,30 @@
+name: macOS checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Show the compiler and SDK
+        run: |
+          xcrun swiftc --version
+          xcrun --show-sdk-version
+      - name: Build and verify the default application
+        run: ./build.sh
+      - name: Run tests that need no GUI, models, screen access or audio output
+        run: ./test.sh --logic-only
+      - name: Check the source archive
+        run: ./Tools/source-release.sh
+      - name: Test Install.command from the ZIP in a temporary home
+        run: ./Tools/check-install.sh

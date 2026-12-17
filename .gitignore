@@ -1,0 +1,41 @@
+# Local builds, compiler caches and test output
+.build/
+build/
+DerivedData/
+*.app/
+*.dSYM/
+*.log
+.DS_Store
+xcuserdata/
+.idea/
+.vscode/
+
+# Personal configuration, credentials and signing material
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+
+# Never check in local models, speech libraries, recordings or archives
+*.dylib
+*.so
+*.a
+*.bin
+*.onnx
+*.wav
+*.m4a
+*.mov
+*.mp4
+*.zip
+*.tar*
+*.dmg
+*.pkg
+*.pkg.sha256
+*.bz2
+*.tgz
+kokoro-cache/
+*.xcarchive/

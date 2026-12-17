@@ -1,0 +1,11 @@
+Read Aloud
+Copyright (c) 2026 Mike Gemza (https://github.com/mikegemza)
+
+Created by Mike Gemza. The original application code, documentation and
+icon artwork are released under the MIT License. Keep the copyright and
+permission notices in LICENSE with copies or substantial portions.
+
+Read Aloud is an independent project. Skydive, macOS and Apple voices
+are separate products. The optional local build uses third-party model
+data and runtimes supplied by the person building it. These files are
+absent from the source release and retain their own terms.
