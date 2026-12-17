@@ -11,6 +11,16 @@ func check(_ value: Bool, _ title: String) throws {
     print("PASS  \(title)")
 }
 
+/// Synchronize on the event being tested. The deadline only bounds a stalled test.
+@MainActor
+func until(_ condition: () async -> Bool, file: StaticString = #fileID, line: UInt = #line) async throws {
+    let deadline = ContinuousClock.now + .seconds(3)
+    while !(await condition()) {
+        guard ContinuousClock.now < deadline else { throw Failure("Timed out at \(file):\(line)") }
+        try await Task.sleep(for: .milliseconds(4))
+    }
+}
+
 private func filterChecks() throws {
     var filter = ReplyFilter()
     func twice(_ text: String) -> String? {
@@ -95,26 +105,17 @@ private func monitorChecks(_ region: Region) async throws {
     allowed = true
     blocked = nil
     start()
-    for _ in 0..<100 {
-        if await fake.calls > 3 { break }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await until { await fake.calls > 3 }
     try check(phrases == ["Local test"], "Repeated mock input yields one utterance")
     let initial = silenced
     allowed = false
-    for _ in 0..<100 {
-        if blocked != nil { break }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await until { blocked != nil }
     try check(blocked == .permission && silenced > initial, "Access loss ends speech and polling")
     let late = FakeInput()
     let second = Monitor(input: .init(allowed: { true }, valid: { _ in nil },
         read: { _ in await late.delayedRead() }), interval: .milliseconds(5), silence: { silenced += 1 })
     second.start(region, speak: { phrases.append($0) }, failed: { _ in })
-    for _ in 0..<100 {
-        if await late.calls == 2 { break }
-        try await Task.sleep(for: .milliseconds(5))
-    }
+    try await until { await late.calls == 2 }
     let before = silenced
     second.stop()
     await late.release()

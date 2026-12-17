@@ -154,33 +154,27 @@ func followChecks() async throws {
     try check(await delayed.calls == 0 && !watch.active && endings == 1, "Follow preflight denial blocks all capture")
     access = true
     start(input)
-    for _ in 0..<100 {
-        if await delayed.calls >= 3 { break }
-        try await Task.sleep(for: .milliseconds(4))
-    }
+    try await until { await delayed.calls == 3 }
     watch.stop()
     start(.init(allowed: { access }, read: { _, _ in FollowSample(process: 600, result: note("New session")) }))
     await delayed.release()
-    try await Task.sleep(for: .milliseconds(70))
+    try await until { !spoken.isEmpty }
     try check(await delayed.calls == 3 && spoken == ["New session"] && watch.active && watch.count == 1,
               "Stop drops a late stable result even across immediate restart")
     access = false
-    try await Task.sleep(for: .milliseconds(45))
+    try await until { !watch.active }
     try check(!watch.active && watch.count == 0 && endings == 3, "Revocation cancels the session and playback")
     start(.init(allowed: { true }, read: { pinned, _ in
         FollowSample(process: pinned == nil ? 7 : 8, result: note("Unexpected replacement"))
     }))
-    try await Task.sleep(for: .milliseconds(50))
+    try await until { !watch.active }
     try check(!watch.active && watch.status == FollowProblem.owner.message && spoken.count == 1,
               "A process change cannot inherit a live session")
     let warmup = SlowStartup()
     let source = DelayedOverlay()
     start(.init(allowed: { true }, prepare: { await warmup.wait() },
                 read: { pid, _ in await source.read(pid) }))
-    for _ in 0..<100 {
-        if await warmup.waiting { break }
-        try await Task.sleep(for: .milliseconds(4))
-    }
+    try await until { await warmup.waiting }
     try check(await warmup.waiting && watch.status.hasPrefix(FollowStage.preparation.rawValue),
               "Slow model preparation has a distinct status")
     watch.stop()
@@ -194,10 +188,7 @@ func followChecks() async throws {
         await hung.wait()
         return FollowSample(process: 3, result: note("Late recognition"))
     }), timeout: .milliseconds(50), speak: { spoken.append($0) }, ended: { endings += 1 })
-    for _ in 0..<100 {
-        if !watch.active { break }
-        try await Task.sleep(for: .milliseconds(4))
-    }
+    try await until { !watch.active }
     try check(!watch.active && watch.status == FollowProblem.timeout(.recognition).message,
               "Watchdog reports the stalled step without waiting on the native call")
     let before = endings

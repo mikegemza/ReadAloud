@@ -14,9 +14,13 @@ private actor FakePanels {
     private(set) var calls = 0
     private var sample = [frame(ready)]
     private var suspended: CheckedContinuation<[MarkedFrame], Never>?
-    private var hold = false
+    private var holdAt: Int?
+    private(set) var cancelledOnReturn: Bool?
     func set(_ input: [MarkedFrame]) { sample = input }
-    func delay() { hold = true }
+    func holdSecondRead(of input: [MarkedFrame]) {
+        sample = input
+        holdAt = calls + 2
+    }
     var waiting: Bool { suspended != nil }
     func release() {
         suspended?.resume(returning: sample)
@@ -24,8 +28,12 @@ private actor FakePanels {
     }
     func read(_ pinned: ReplySource?) async throws -> [MarkedFrame] {
         calls += 1
-        if hold { return await withCheckedContinuation { suspended = $0 } }
         if let pinned, pinned != owner { throw MarkedWatch.Problem.lost }
+        if calls == holdAt {
+            let result = await withCheckedContinuation { suspended = $0 }
+            cancelledOnReturn = Task.isCancelled
+            return result
+        }
         return sample
     }
 }
@@ -80,13 +88,6 @@ func markedChecks() async throws {
         watch.start(input: input, code: code, interval: .milliseconds(6), timeout: timeout,
                     speak: { spoken.append($0) }, ended: { stopped += 1 })
     }
-    func until(_ condition: () async -> Bool) async throws {
-        for _ in 0..<200 {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(4))
-        }
-        throw Failure("Synthetic event timed out")
-    }
     start()
     try check(await fake.calls == 0 && !watch.active, "Denied access never reads a frame")
     allowed = true
@@ -110,7 +111,9 @@ func markedChecks() async throws {
     try check(spoken == ["The answer is 42"], "Marked reply followed by direct text speaks once")
     watch.submit("Meeting at 10.")
     await fake.set([frame("Read 746253 Meeting at 10 End 746253")])
-    try await Task.sleep(for: .milliseconds(45))
+    let previousCalls = await fake.calls
+    // A third poll proves the watcher has processed two matching frames.
+    try await until { await fake.calls >= previousCalls + 3 }
     try check(spoken.count == 2, "Direct text followed by marked reply speaks once")
     await fake.set([frame("Read 746253 Meeting at 11 End 746253")])
     try await until { spoken.count == 3 }
@@ -126,16 +129,19 @@ func markedChecks() async throws {
     try await until { watch.phase == .confirm }
     watch.submit("Meeting at 10.")
     try check(spoken.count == 5, "A fresh session can repeat text")
-    await fake.set(valid)
-    watch.confirm()
+    // Arm the second matching read while capture is paused. Polling after
+    // confirm() can miss both reads on a busy runner and stop after speech.
     let before = await fake.calls
-    try await until { await fake.calls > before }
-    await fake.delay()
+    await fake.holdSecondRead(of: valid)
+    watch.confirm()
     try await until { await fake.waiting }
+    try check(await fake.calls == before + 2 && spoken.count == 5 && watch.phase == .watching,
+              "Stop fixture holds the confirming read before speech")
     watch.stop()
     await fake.release()
-    try await Task.sleep(for: .milliseconds(35))
-    try check(stopped == 4 && spoken.count == 5 && !watch.active, "Stop discards a late read")
+    try await until { await fake.cancelledOnReturn != nil }
+    try check(await fake.cancelledOnReturn == true && stopped == 4 && spoken.count == 5 && !watch.active,
+              "Stop discards a late read")
 }
 
 /// Vision sees generated fixture images only. No window or screenshot APIs.
